@@ -1,4 +1,4 @@
-module github.com/dmnovikov/donoff-plate/avrpdu-snmp-mon
+module github.com/dmnovikov/donoff-pdu-view
 
 go 1.27.3
 
