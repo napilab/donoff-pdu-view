@@ -1,4 +1,4 @@
-module github.com/dmnovikov/donoff-pdu-view
+module github.com/napilab/donoff-pdu-view
 
 go 1.27.3
 
