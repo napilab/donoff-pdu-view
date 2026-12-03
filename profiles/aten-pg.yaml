@@ -1,0 +1,51 @@
+# ATEN PG series PDU (ATEN-PE-CFG MIB 1.3.128, enterprise 21317; made by the PG98230G, fw 1.1.101):
+# 30 switched outlets in 3 banks (phases). Metered per bank only: the device table gives the input
+# energy but no voltage and current (-2000000), the outlets give 0 (perportreading = no). So the
+# banks are the inputs here: bankIntegerValueTable (.3.99), values x1000.
+# The sysObjectID and sysDescr are missing (like the PE), so this profile is set in the config:
+# profile: aten-pg (the PE has the same enterprise and would match first).
+# Read only: an outlet is switched by its own scalar, not done (as in aten-pe).
+# Not read: the bank power factor (not-support), the environment sensors (none attached).
+id: aten-pg
+vendor: ATEN
+model: PG
+title: ATEN PG — PDU с учётом по фазам и реле
+kind: PDU (ПДУ)
+description: |
+  Блок распределения питания для стойки ATEN серии PG (PG98230G: 30 розеток в трёх группах,
+  трёхфазный ввод). Напряжение, ток, мощность и энергия меряются по группам (фазам),
+  у каждой розетки есть реле. Здесь по SNMP всё только читается.
+links:
+  - https://www.aten.com
+match: []
+
+system:
+  model:    {oid: .1.3.6.1.4.1.21317.1.3.2.2.2.1.1.0, type: text}   # modelName
+  firmware: {oid: .1.3.6.1.4.1.21317.1.3.2.2.3.4.3.0, type: text}   # deviceFWversion
+  name:     {oid: .1.3.6.1.4.1.21317.1.3.2.2.2.1.2.0, type: text}   # deviceName
+  location: {oid: .1.3.6.1.2.1.1.6.0, type: text}
+  uptime:   {oid: .1.3.6.1.2.1.1.3.0, scale: 0.01}
+
+ats:
+  title: Фазы
+  inputs_oid: {oid: .1.3.6.1.4.1.21317.1.3.2.2.2.1.14.0}   # banknumber
+
+# bankIntegerValueTable
+input:
+  ma:  {oid: ".1.3.6.1.4.1.21317.1.3.2.2.2.3.99.1.2.{n}"}                # A x1000 = mA
+  v:   {oid: ".1.3.6.1.4.1.21317.1.3.2.2.2.3.99.1.3.{n}", scale: 0.001}
+  w:   {oid: ".1.3.6.1.4.1.21317.1.3.2.2.2.3.99.1.4.{n}", scale: 0.001}
+  kwh: {oid: ".1.3.6.1.4.1.21317.1.3.2.2.2.3.99.1.5.{n}", scale: 0.001}
+  alarms:
+    # breakerStatus: 1 off, 2 on, 3 not-support
+    - {oid: ".1.3.6.1.4.1.21317.1.3.2.2.2.3.1.1.2.{n}", in: [1], label: сработал автомат}
+
+outlets:
+  count_oid: {oid: .1.3.6.1.4.1.21317.1.3.2.2.2.1.13.0}   # outletnumber
+  first: 1
+  name: {oid: ".1.3.6.1.4.1.21317.1.3.2.2.2.2.10.1.2.{n}", type: text}
+  # displayOutletStatus: 1 off, 2 on, 3 pending, 4 fault, 5 noauth, 6 not-support, 7 pop
+  on:   {oid: ".1.3.6.1.4.1.21317.1.3.2.2.2.1.5.1.2.{n}", yes: 2}
+  alarms:
+    - {oid: ".1.3.6.1.4.1.21317.1.3.2.2.2.1.5.1.2.{n}", yes: 4, label: авария}
+    - {oid: ".1.3.6.1.4.1.21317.1.3.2.2.2.1.5.1.2.{n}", yes: 7, label: откл. защитой от перегрузки}

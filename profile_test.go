@@ -107,6 +107,33 @@ func TestAten(t *testing.T) {
 	}
 }
 
+// The PG98230G: metered by bank (phase) only, set in the config (no sysObjectID).
+func TestAtenPG(t *testing.T) {
+	all, err := loadProfiles("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := matchProfile(all, ".1.3.6.1.4.1.21317"); p == nil || p.ID != "aten-pe" {
+		t.Fatalf("the bare enterprise must stay aten-pe: %v", p)
+	}
+	p := all["aten-pg"]
+	if p == nil {
+		t.Fatal("no aten-pg")
+	}
+	if p.ATS.InputsOID == nil || p.ATS.InputsOID.OID != ".1.3.6.1.4.1.21317.1.3.2.2.2.1.14.0" || p.Has["ats.active"] || p.Has["switch"] {
+		t.Errorf("banks as inputs: %v", p.Has)
+	}
+	if !p.Has["input.kwh"] || p.Has["outlet.kwh"] || p.Has["outlet.ma"] {
+		t.Errorf("metered by bank only: %v", p.Has)
+	}
+	if p.Input.V.oid(3) != ".1.3.6.1.4.1.21317.1.3.2.2.2.3.99.1.3.3" || p.Input.V.Scale != 0.001 {
+		t.Errorf("v %s %v", p.Input.V.oid(3), p.Input.V.Scale)
+	}
+	if a := p.Input.Alarms[0]; a.oid(2) != ".1.3.6.1.4.1.21317.1.3.2.2.2.3.1.1.2.2" || !a.alarm(1) || a.alarm(3) {
+		t.Error("bank breaker: only off is an alarm")
+	}
+}
+
 func TestRaritan(t *testing.T) {
 	all, err := loadProfiles("")
 	if err != nil {
