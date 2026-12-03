@@ -14,6 +14,8 @@ import (
 	"sync"
 )
 
+const archiveGroup = "Архив" // as ARCH on the page
+
 type groups struct {
 	mu    sync.Mutex
 	path  string

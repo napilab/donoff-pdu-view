@@ -284,3 +284,83 @@ func (x *Influx) history(what, n, rng string) (*History, error) {
 	x.cmu.Unlock()
 	return h, nil
 }
+
+// total: the "ЦОД" tab — the power of all the inputs of the given devices summed, Series "w".
+// The mean of each input over the step, then the sum of those at each step.
+func (x *Influx) total(devs []string, rng string) (*History, error) {
+	r, ok := ranges[rng]
+	if !ok {
+		return nil, errors.New("range: 15m, 30m, 1h, 6h, 24h or 7d")
+	}
+	sort.Strings(devs)
+	key := "total/" + strings.Join(devs, ",") + "/" + rng
+	keep := 15 * time.Second
+	if r.d > time.Hour {
+		keep = time.Minute
+	}
+	x.cmu.Lock()
+	if c, ok := x.cache[key]; ok && time.Since(c.at) < keep {
+		x.cmu.Unlock()
+		return c.h, nil
+	}
+	x.cmu.Unlock()
+	to := time.Now().UTC()
+	from := to.Add(-r.d)
+	h := &History{Range: rng, From: from.Unix(), To: to.Unix(), Step: r.step.Seconds(), Series: []Series{}}
+	if len(devs) > 0 {
+		set := make([]string, len(devs))
+		for i, d := range devs {
+			set[i] = strconv.Quote(d)
+		}
+		flux := fmt.Sprintf(`from(bucket: %q) |> range(start: %s, stop: %s)
+  |> filter(fn: (r) => r._measurement == "rpcm_input" and r._field == "w" and contains(value: r.dev, set: [%s]))
+  |> aggregateWindow(every: %s, fn: mean, createEmpty: false)
+  |> group(columns: ["_time"]) |> sum() |> group() |> keep(columns: ["_time", "_value"]) |> sort(columns: ["_time"])`,
+			x.bucket, from.Format(time.RFC3339), to.Format(time.RFC3339), strings.Join(set, ", "), dur(r.step))
+		influxQ.Lock()
+		b, err := x.do("/api/v2/query", url.Values{}, "application/vnd.flux", "application/csv", flux)
+		influxQ.Unlock()
+		if err != nil {
+			return nil, err
+		}
+		s := Series{Key: "w"}
+		cr := csv.NewReader(bytes.NewReader(b))
+		cr.FieldsPerRecord = -1
+		idx := map[string]int{}
+		for {
+			rec, err := cr.Read()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				return nil, err
+			}
+			if len(rec) > 1 && rec[1] == "result" {
+				idx = map[string]int{}
+				for i, k := range rec {
+					idx[k] = i
+				}
+				continue
+			}
+			ti, ok1 := idx["_time"]
+			vi, ok2 := idx["_value"]
+			if !ok1 || !ok2 || len(rec) <= max(ti, vi) {
+				continue
+			}
+			v, err := strconv.ParseFloat(rec[vi], 64)
+			if err != nil {
+				continue
+			}
+			t, err := time.Parse(time.RFC3339Nano, rec[ti])
+			if err != nil {
+				continue
+			}
+			s.Pts = append(s.Pts, [2]float64{float64(t.Unix()), v})
+		}
+		h.Series = append(h.Series, s)
+	}
+	x.cmu.Lock()
+	x.cache[key] = cached{at: time.Now(), h: h}
+	x.cmu.Unlock()
+	return h, nil
+}

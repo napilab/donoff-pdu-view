@@ -394,6 +394,30 @@ func main() {
 		}
 		reply(w, 200, map[string]any{"ok": true})
 	})
+	// the "ЦОД" tab: the power of all the inputs summed, every device but the archived ones
+	var dcIx *Influx
+	if token != "" {
+		dcIx = newInflux(cfg.Influx.URL, cfg.Influx.Org, cfg.Influx.Bucket, token, "")
+	}
+	mux.HandleFunc("GET /api/dc/history", func(w http.ResponseWriter, r *http.Request) {
+		if dcIx == nil {
+			reply(w, 503, map[string]string{"error": "история выключена: нет токена InfluxDB"})
+			return
+		}
+		gm, _ := grp.view()
+		var ids []string
+		for _, id := range order {
+			if gm[id] != archiveGroup {
+				ids = append(ids, id)
+			}
+		}
+		h, err := dcIx.total(ids, r.URL.Query().Get("range"))
+		if err != nil {
+			reply(w, 502, map[string]string{"error": err.Error()})
+			return
+		}
+		reply(w, 200, h)
+	})
 	mux.HandleFunc("GET /api/history", func(w http.ResponseWriter, r *http.Request) {
 		d := pick(w, r.URL.Query().Get("dev"))
 		if d == nil {
